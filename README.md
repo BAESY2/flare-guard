@@ -244,6 +244,9 @@ These are hard constraints, enforced in code and covered by tests
   `flare list` tells you which files are decoys. Cloud sync (OneDrive) will
   upload decoys placed in synced folders; they contain nothing real.
 * **Secret scanners may flag decoys**, since they are shaped like real keys.
+* **The tray icon is new.** Automated tests only check that it starts and
+  keeps running on Windows; its menu and pop-ups have had little hands-on
+  use. The CLI is the most exercised interface.
 * **No kernel driver, no installer, no code signing yet.** SmartScreen may
   warn about an unsigned download. A determined attacker with administrator
   rights can stop any user-mode tool.

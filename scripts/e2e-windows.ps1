@@ -174,5 +174,36 @@ $left = @(Get-ChildItem -LiteralPath $prof -Recurse -File -Force | ForEach-Objec
 Assert ($left.Count -eq 0) "uninstall left no file behind (found: $($left -join ', '))"
 Assert (-not (Test-Path (Join-Path $fhome "state"))) "state folder removed"
 
+if ($env:CI) {
+    # Only on CI, where the profile is disposable: plant into the real user
+    # profile (known folders, existing .ssh/.aws, installed applications) and
+    # check that uninstall restores it exactly.
+    Write-Host "== real profile round trip (CI only) =="
+    function Get-ProfileFiles {
+        $dirs = @($env:USERPROFILE, (Join-Path $env:USERPROFILE ".ssh"), (Join-Path $env:USERPROFILE ".aws"),
+            [Environment]::GetFolderPath("MyDocuments"), [Environment]::GetFolderPath("Desktop"), (Join-Path $env:USERPROFILE "Downloads"))
+        $all = @()
+        foreach ($d in $dirs) {
+            if (Test-Path -LiteralPath $d) {
+                $all += @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+            }
+        }
+        return @($all | Sort-Object -Unique)
+    }
+    $fhome = Join-Path $root "home-real"
+    $before = Get-ProfileFiles
+    Invoke-Flare init --seed ci-real-profile | Write-Host
+    $real = Get-Decoys
+    Assert ($real.Count -ge 10) "decoys planted in the real profile ($($real.Count))"
+    $outside = @($real | Where-Object { -not $_.path.StartsWith($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.path })
+    Assert ($outside.Count -eq 0) "every decoy is inside the user profile (outside: $($outside -join ', '))"
+    $clobbered = @($real | Where-Object { $before -contains $_.path } | ForEach-Object { $_.path })
+    Assert ($clobbered.Count -eq 0) "no decoy replaced an existing file"
+    Invoke-Flare uninstall --purge | Write-Host
+    $after = Get-ProfileFiles
+    $diff = @(Compare-Object -ReferenceObject $before -DifferenceObject $after | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+    Assert ($diff.Count -eq 0) "the real profile is exactly as before ($($diff -join '; '))"
+}
+
 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "E2E PASSED"

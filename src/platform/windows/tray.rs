@@ -23,9 +23,9 @@ use windows_sys::Win32::UI::Shell::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW,
     GetCursorPos, GetMessageW, KillTimer, LoadIconW, PostMessageW, PostQuitMessage, RegisterClassW,
-    RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage, IDI_SHIELD, MF_GRAYED,
-    MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
-    WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
+    RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage, IDI_APPLICATION,
+    IDI_SHIELD, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, WM_APP, WM_COMMAND,
+    WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
 };
 
 use super::wide;
@@ -129,8 +129,15 @@ fn add_icon(hwnd: HWND, tooltip: &str) -> bool {
     let mut nid = base_icon(hwnd);
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     nid.uCallbackMessage = WM_TRAY;
-    // SAFETY: stock icon load; the icon handle is owned by the system.
-    nid.hIcon = unsafe { LoadIconW(std::ptr::null_mut(), IDI_SHIELD) };
+    // SAFETY: stock icon loads; the icon handles are owned by the system.
+    nid.hIcon = unsafe {
+        let shield = LoadIconW(std::ptr::null_mut(), IDI_SHIELD);
+        if shield.is_null() {
+            LoadIconW(std::ptr::null_mut(), IDI_APPLICATION)
+        } else {
+            shield
+        }
+    };
     put(&mut nid.szTip, tooltip);
     // SAFETY: nid is fully initialised for NIM_ADD / NIM_SETVERSION.
     unsafe {
@@ -431,6 +438,13 @@ pub fn run(opts: TrayOptions, rx: Receiver<TrayNotice>, waker: Waker) -> Result<
         st.icon_added = add_icon(hwnd, &st.opts.tooltip);
         if !st.icon_added {
             // No shell yet (e.g. started at logon before Explorer): retry.
+            eprintln!(
+                "[flare] {}",
+                st.opts.lang.t(
+                    "the notification area is not available yet; retrying every few seconds",
+                    "알림 영역을 아직 쓸 수 없습니다. 몇 초마다 다시 시도합니다"
+                )
+            );
             // SAFETY: timer on our own window.
             unsafe {
                 SetTimer(hwnd, RETRY_TIMER, 5000, None);

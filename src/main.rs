@@ -1657,10 +1657,15 @@ fn cmd_tray(app: &App, backend: BackendArg, hide_console: bool) -> Result<()> {
     let lang = app.lang;
     let wake = tray::Waker::new();
     let wake_n = wake.clone();
+    // Once the console is detached there is nowhere to print to (and
+    // printing would fail), so the tray is then the only output.
+    let quiet = hide_console;
     let notifier: flare_guard::watch::Notifier = Box::new(move |n| {
         let item = match n {
             Notice::Alert(a) => {
-                print_alert(lang, &a);
+                if !quiet {
+                    print_alert(lang, &a);
+                }
                 tray::TrayNotice::Alert {
                     title: format!(
                         "{} ({})",
@@ -1676,7 +1681,9 @@ fn cmd_tray(app: &App, backend: BackendArg, hide_console: bool) -> Result<()> {
                 }
             }
             Notice::Info(s) => {
-                eprintln!("[flare] {s}");
+                if !quiet {
+                    eprintln!("[flare] {s}");
+                }
                 tray::TrayNotice::Info(s)
             }
         };
