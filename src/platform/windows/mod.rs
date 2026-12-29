@@ -108,6 +108,112 @@ pub fn is_elevated() -> bool {
     }
 }
 
+/// True when this process runs with the elevated half of a UAC split
+/// token, i.e. there are non-elevated programs of the same user that must
+/// not be able to influence it.
+pub fn token_is_uac_elevated() -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevationType, TokenElevationTypeFull, TOKEN_QUERY};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    // SAFETY: the token handle is checked and closed; the out buffer is a
+    // properly sized TOKEN_ELEVATION_TYPE (an i32).
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut kind: i32 = 0;
+        let mut len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevationType,
+            &mut kind as *mut _ as *mut core::ffi::c_void,
+            std::mem::size_of::<i32>() as u32,
+            &mut len,
+        );
+        CloseHandle(token);
+        ok != 0 && kind == TokenElevationTypeFull
+    }
+}
+
+/// Owner and DACL of a file or folder in SDDL form, e.g.
+/// `O:BAD:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)`.
+pub fn security_sddl(path: &Path) -> Option<String> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
+    };
+    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
+    let wide = wide_path(path);
+    let info = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    // SAFETY: both allocations come from the system and are released with
+    // LocalFree; the string is copied before it is freed.
+    unsafe {
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let rc = GetNamedSecurityInfoW(
+            wide.as_ptr(),
+            SE_FILE_OBJECT,
+            info,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut sd,
+        );
+        if rc != 0 || sd.is_null() {
+            return None;
+        }
+        let mut text: *mut u16 = std::ptr::null_mut();
+        let ok = ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            sd,
+            SDDL_REVISION_1,
+            info,
+            &mut text,
+            std::ptr::null_mut(),
+        );
+        let result = if ok != 0 && !text.is_null() {
+            let mut len = 0usize;
+            while *text.add(len) != 0 {
+                len += 1;
+            }
+            Some(String::from_utf16_lossy(std::slice::from_raw_parts(text, len)))
+        } else {
+            None
+        };
+        if !text.is_null() {
+            LocalFree(text as *mut core::ffi::c_void);
+        }
+        LocalFree(sd);
+        result
+    }
+}
+
+/// Whether only Administrators and SYSTEM own and can access `path`.
+pub fn path_is_admin_only(path: &Path, is_root: bool) -> bool {
+    security_sddl(path)
+        .map(|s| super::sddl_is_admin_only(&s, is_root))
+        .unwrap_or(false)
+}
+
+/// Make flare's whole folder administrator-only: give ownership of
+/// everything in it to the Administrators group (a file owned by the user
+/// could otherwise have its permissions changed back by any of the user's
+/// programs) and replace the folder's DACL.
+pub fn protect_home(dir: &Path) -> Result<()> {
+    let out = Command::new(system32("icacls.exe"))
+        .arg(dir)
+        .args(["/setowner", "*S-1-5-32-544", "/T", "/C", "/Q"])
+        .output()
+        .context("cannot run icacls")?;
+    if !out.status.success() {
+        bail!(
+            "icacls /setowner failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    protect_dir(dir)
+}
+
 fn system32(exe: &str) -> PathBuf {
     let root = std::env::var_os("SystemRoot")
         .map(PathBuf::from)
@@ -249,6 +355,35 @@ mod tests {
         unprotect_dir(&state).unwrap();
         assert_eq!(std::fs::read(state.join("before.txt")).unwrap(), b"written before");
         std::fs::remove_dir_all(&state).unwrap();
+    }
+
+    #[test]
+    fn protected_home_is_recognised_as_administrator_only() {
+        if !is_elevated() {
+            eprintln!("skipping: needs an elevated process");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("flare-home");
+        std::fs::create_dir_all(home.join("packs")).unwrap();
+        std::fs::write(home.join("config.toml"), b"# user config").unwrap();
+        // A folder inside the user's profile is writable by the user: not trusted.
+        assert!(!path_is_admin_only(&home, true), "sddl: {:?}", security_sddl(&home));
+
+        protect_home(&home).unwrap();
+        let sddl = security_sddl(&home).unwrap();
+        assert!(path_is_admin_only(&home, true), "sddl: {sddl}");
+        // pre-existing files were taken over and inherit the restricted entries
+        let file_sddl = security_sddl(&home.join("config.toml")).unwrap();
+        assert!(
+            path_is_admin_only(&home.join("config.toml"), false),
+            "sddl: {file_sddl}"
+        );
+        assert!(path_is_admin_only(&home.join("packs"), false));
+        assert_eq!(std::fs::read(home.join("config.toml")).unwrap(), b"# user config");
+        assert!(crate::platform::folder_is_trusted_for_elevation(&home) || !token_is_uac_elevated());
+        unprotect_dir(&home).unwrap();
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]

@@ -75,11 +75,25 @@ already a tripwire.
 
 * **Seeing it run.** `flare.exe` is visible in the process list. That may
   deter, or may make an attacker more careful.
-* **Reading the decoy list.** If `flare init` was not run elevated, the
-  manifest in `%LOCALAPPDATA%\flare-guard\state` is readable by any program
-  running as the user. Run `init` elevated: the state folder is then
-  restricted to Administrators and SYSTEM. With the ETW backend, another
-  program reading that folder raises a critical `state_tamper` alert.
+* **Reading the decoy list or rewriting the configuration.** flare's
+  folder lives in the user's profile (`%LOCALAPPDATA%\flare-guard`). Unless
+  it is protected, any program running as the user can read the manifest
+  (and so avoid every decoy) or edit `config.toml` (allowlist itself, turn
+  decoys off). Run `flare init` elevated, or `flare protect` on an existing
+  install: the folder is then owned by and restricted to Administrators and
+  SYSTEM, and you edit the config from an elevated editor. With the ETW
+  backend, another program reading the seed or manifest raises a critical
+  `state_tamper` alert.
+* **Using an elevated watcher to gain privileges.** Hooks and plugins are
+  commands taken from the config. If a non-elevated program could edit the
+  config of a watcher that runs elevated, it could run anything as
+  administrator. An elevated watcher therefore checks that its folder and
+  everything in it is administrator-owned and administrator-only; if not,
+  it ignores command hooks, detector plugins, custom rules and response
+  settings (it still detects and alerts) and tells you to run
+  `flare protect`. This check could only be exercised in part by the
+  automated tests (see the pull request that introduced it), so treat it as
+  defence in depth and prefer a protected folder.
 * **Recognising built-in decoys.** The built-in templates and wording are
   public. Names, places and values differ per device, but a motivated
   attacker could fingerprint the *style* (for example, the set of puzzle

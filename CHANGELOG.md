@@ -26,6 +26,9 @@ Implemented
 * Response: alert, suspend, kill, quarantine; allowlist; hard safety
   limits; alert history; marker ledger and `flare trace`.
 * Responder hooks (command, webhook).
+* `flare protect` / elevated `flare init`: flare's folder becomes
+  administrator-only, and an elevated watcher does not run hooks or apply
+  response settings from a folder ordinary programs can write to.
 * `flare` CLI and Windows tray icon, English and Korean.
 * Anonymous intel report format with `flare intel preview`; Cloudflare
   Worker + D1 backend stub and API specification.

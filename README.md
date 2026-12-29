@@ -162,6 +162,7 @@ What an alert looks like:
 | `flare hooks test` | Fire a test alert through your hooks. |
 | `flare intel preview` | Show exactly what anonymous sharing would send (it is off by default). |
 | `flare doctor` | What this machine supports: elevation, backends, last-access times, folders. |
+| `flare protect` | Restrict flare's own folder (config, packs, decoy list) to administrators. Done automatically when `flare init` runs elevated. |
 
 Global options: `--home DIR` (flare's own folder, default
 `%LOCALAPPDATA%\flare-guard`), `--config FILE`, `--lang en|ko`.
@@ -228,10 +229,14 @@ These are hard constraints, enforced in code and covered by tests
   knows which program it was.
 * **An attacker who knows flare-guard can work around it.** The built-in
   wording is public. Malware running as you can see that `flare.exe` is
-  running and, if you did not run `flare init` elevated, read the decoy
-  list. Running `init` elevated restricts that list to administrators, and
-  any access to it while the ETW backend runs is itself a critical alert.
-  Adding your own private pack makes your decoys unlike anyone else's.
+  running and, if flare's folder is not protected, read the decoy list or
+  edit the configuration (allowlist itself, for example). Running
+  `flare init` elevated (or `flare protect` later) restricts the folder to
+  administrators, any access to the decoy list while the ETW backend runs
+  is itself a critical alert, and an elevated watcher refuses to run hooks
+  or apply response settings from a folder that ordinary programs can
+  write to. Adding your own private pack makes your decoys unlike anyone
+  else's.
 * **It does not stop an attack that never touches a decoy.** A stealer that
   only takes fixed paths (a browser's real `Login Data`) and leaves is not
   seen unless you enable the opt-in wallet-app stubs or write rules for

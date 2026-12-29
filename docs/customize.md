@@ -44,6 +44,11 @@ flare rotate                  re-plant using the current config and packs
 flare hooks test              fire a test alert through your responder hooks
 ```
 
+If flare's folder is protected (`flare init` from an administrator
+terminal, or `flare protect`), it is writable by administrators only: open
+your editor "as administrator" to change `config.toml` or packs. That
+protection is what lets an elevated watcher trust the file.
+
 Tip: try changes in a sandbox first. `flare --home C:\flare-test\home init --root C:\flare-test\profile`
 plants into `C:\flare-test\profile` instead of your real profile.
 
@@ -499,6 +504,13 @@ The alert document (`schema` = `flare-guard.alert.v1`):
 `package_manager`, `script_host`, `installer_spawned_agent`, `tamper`,
 `unattributed`. `process` and `chain` are absent with the `poll` backend.
 The document never contains decoy contents or the device seed.
+
+Hooks run with the watcher's privileges. A watcher started from an
+administrator terminal runs them as administrator, so it only does so when
+flare's folder cannot be changed by ordinary programs; otherwise it prints
+a warning and skips command hooks, detector plugins, custom rules and
+response settings. `flare doctor` shows the state and `flare protect` fixes
+it. (Webhooks are still sent.)
 
 Keep hooks defensive. They run on your machine about events on your
 machine. Do not use a hook to reach out to, scan or retaliate against

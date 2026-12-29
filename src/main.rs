@@ -158,6 +158,8 @@ enum Cmd {
     },
     /// Check this machine: privileges, backends, last-access times
     Doctor,
+    /// Restrict flare's folder (config, packs, state) to administrators
+    Protect,
     /// Run in the notification area with pop-up alerts (Windows)
     Tray {
         #[arg(long, value_enum, default_value = "auto")]
@@ -384,11 +386,12 @@ fn cmd_init(app: &App, seed_arg: Option<String>, root: Option<PathBuf>, dry_run:
         util::atomic_write(&app.config_path, EXAMPLE_CONFIG.as_bytes())?;
     }
     std::fs::create_dir_all(app.layout.packs_dir()).ok();
-    // Lock the (still empty) state folder down first, so the seed and the
-    // decoy list are never readable by other accounts or, on Windows, by
-    // non-elevated programs.
+    // Lock flare's folder down before the seed and the decoy list are
+    // written, so they are never readable by other accounts or, on Windows,
+    // by non-elevated programs, and so the configuration an elevated watcher
+    // acts on cannot be changed by them either.
     if app.config.general.protect_state && (cfg!(unix) || platform::is_elevated()) {
-        match platform::protect_state_dir(&app.layout.state_dir()) {
+        match platform::protect_home(&app.layout.home) {
             Ok(()) => manifest.state_protected = true,
             Err(e) => eprintln!(
                 "{} {e:#}",
@@ -402,7 +405,7 @@ fn cmd_init(app: &App, seed_arg: Option<String>, root: Option<PathBuf>, dry_run:
     seed.save(&app.layout.seed_path())?;
     if manifest.state_protected && Seed::load(&app.layout.seed_path()).is_err() {
         // Never leave an install that cannot read its own state.
-        let _ = platform::unprotect_state_dir(&app.layout.state_dir());
+        let _ = platform::unprotect_home(&app.layout.home);
         manifest.state_protected = false;
         seed.save(&app.layout.seed_path())?;
         eprintln!(
@@ -714,12 +717,35 @@ fn setup_watch(app: &App, backend_arg: BackendArg, notifier: flare_guard::watch:
     let (packs, issues) = app.packs()?;
     print_pack_warnings(&issues);
     let backend = resolve_backend(app, backend_arg)?;
+    // An elevated watcher must not take orders from a folder that ordinary
+    // programs can write to: they could have it run commands as administrator.
+    let mut config = app.config.clone();
+    if !platform::folder_is_trusted_for_elevation(&app.layout.home) {
+        config
+            .hooks
+            .responder
+            .retain(|h| h.kind != flare_guard::config::HookKind::Command);
+        config.hooks.detector.clear();
+        config.response = flare_guard::config::ResponseConfig::default();
+        config.detection.rules.clear();
+        eprintln!(
+            "{}",
+            app.t(
+                "warning: flare's folder can be changed without administrator rights, so this elevated watcher ignores\n\
+                 its command hooks, detector plugins, custom rules and response settings (alert-only).\n\
+                 Check config.toml, then run `flare protect` from an administrator terminal to trust it.",
+                "경고: 플레어 폴더를 관리자 권한 없이 바꿀 수 있는 상태라, 관리자 권한으로 실행 중인 감시 프로세스는\n\
+                 명령 훅·탐지 플러그인·사용자 규칙·대응 설정을 무시합니다 (경보만).\n\
+                 config.toml 을 확인한 뒤 관리자 터미널에서 `flare protect` 를 실행하면 신뢰하도록 바뀝니다."
+            )
+        );
+    }
     let cache = ProcessCache::new(Some(platform::process_source()));
     let procs: Arc<dyn ProcessSource> = Arc::new(cache.clone());
     let engine = Engine::new(EngineParts {
         layout: app.layout.clone(),
         anchors: anchors.clone(),
-        config: app.config.clone(),
+        config,
         packs,
         seed,
         manifest,
@@ -1585,6 +1611,22 @@ fn cmd_doctor(app: &App) -> Result<()> {
             app.t("no - Windows only", "아니오 - Windows 전용")
         }
     );
+    println!(
+        "  {:<38} {}",
+        app.t("flare folder is administrator-only", "플레어 폴더가 관리자 전용"),
+        if !app.layout.home.exists() {
+            app.t("(not created yet)", "(아직 없음)")
+        } else if platform::folder_is_trusted_for_elevation(&app.layout.home) && (cfg!(unix) || elevated) {
+            app.t(
+                "yes, or not needed for this account",
+                "예 (또는 이 계정에서는 필요 없음)",
+            )
+        } else if elevated {
+            app.t("NO - run `flare protect`", "아니오 - `flare protect` 실행 필요")
+        } else {
+            app.t("unknown (not elevated)", "알 수 없음 (관리자 권한 아님)")
+        }
+    );
     let la = match platform::last_access_updates_enabled() {
         Some(true) => yes,
         Some(false) => app.t(
@@ -1647,6 +1689,47 @@ fn cmd_doctor(app: &App) -> Result<()> {
         }
         Err(e) => println!("  anchors: {e:#}"),
     }
+    Ok(())
+}
+
+fn cmd_protect(app: &App) -> Result<()> {
+    if cfg!(windows) && !platform::is_elevated() {
+        bail!(
+            "{}",
+            app.t(
+                "run `flare protect` from an administrator terminal",
+                "`flare protect` 는 관리자 터미널에서 실행하세요"
+            )
+        );
+    }
+    if !app.layout.home.exists() {
+        bail!(
+            "{} {}",
+            app.t("nothing to protect; no such folder:", "보호할 폴더가 없습니다:"),
+            app.layout.home.display()
+        );
+    }
+    platform::protect_home(&app.layout.home)?;
+    if Manifest::exists(&app.layout) {
+        let mut m = Manifest::load(&app.layout)?;
+        m.state_protected = true;
+        m.save(&app.layout)?;
+    }
+    println!(
+        "{} {}",
+        app.t(
+            "Restricted to administrators (config, packs, decoy list):",
+            "관리자 전용으로 잠갔습니다 (설정, 팩, 미끼 목록):"
+        ),
+        app.layout.home.display()
+    );
+    println!(
+        "{}",
+        app.t(
+            "From now on, edit config.toml and packs from an elevated editor, and run flare from an administrator terminal.",
+            "이제 config.toml 과 팩은 관리자 권한 편집기로 수정하고, flare 는 관리자 터미널에서 실행하세요."
+        )
+    );
     Ok(())
 }
 
@@ -1758,6 +1841,7 @@ fn run() -> Result<i32> {
         Cmd::Hooks { cmd: HooksCmd::Test } => cmd_hooks_test(&app)?,
         Cmd::Intel { cmd: IntelCmd::Preview } => cmd_intel_preview(&app)?,
         Cmd::Doctor => cmd_doctor(&app)?,
+        Cmd::Protect => cmd_protect(&app)?,
         Cmd::Tray { backend, hide_console } => cmd_tray(&app, backend, hide_console)?,
     }
     Ok(0)

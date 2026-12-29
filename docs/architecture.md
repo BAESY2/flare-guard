@@ -264,8 +264,13 @@ and D1 schema that validate and store such reports. See
   quarantine\                  quarantined program files and their index
 ```
 
-When `flare init` runs elevated, `state\` is restricted to Administrators
-and SYSTEM before anything is written into it.
+When `flare init` runs elevated (or after `flare protect`), the whole
+folder is owned by Administrators and restricted to Administrators and
+SYSTEM before the seed and manifest are written. An elevated watcher on an
+account with a UAC split token verifies this (owner and DACL of the folder
+and of everything in it, `platform::folder_is_trusted_for_elevation`) and
+otherwise ignores the parts of the config that run commands or act on
+processes.
 
 ## Safety enforcement
 
@@ -280,6 +285,7 @@ The hard constraints and where they are enforced:
 | Decoys stay in the profile | Anchored locations, `..` rejected, `safety::confine` resolves links. | `safety::tests::confine_rejects_escapes`, `pack::tests::unsafe_locations_are_rejected` |
 | Clean uninstall | Write-ahead manifest, hash-checked removal, created-folder tracking. | `deploy::tests::plant_then_uninstall_restores_the_profile_exactly`, `crash_between_journal_and_write_is_recoverable`, `tests/cli.rs::full_lifecycle_*` |
 | The response engine cannot hurt the system | `process::is_protected`, `response::decide` guards, quarantine eligibility. | `response::tests::safety_limits_always_win`, `quarantine_moves_only_user_profile_programs_and_can_restore` |
+| An elevated watcher takes no orders from a user-writable folder | `platform::folder_is_trusted_for_elevation`, applied in `setup_watch` (hooks, plugins, custom rules and response settings are dropped) | `platform::tests::sddl_admin_only_recognition`, `platform::windows::tests::protected_home_is_recognised_as_administrator_only` (the decision itself is not reachable on CI runners without a split token) |
 | Sharing is anonymous | `intel::report_for` vocabulary mapping; backend allowlist validation. | `intel::tests::report_contains_behaviour_but_nothing_identifying`, `backend/test/validate.test.ts` |
 
 The same checks apply to third-party packs, and an invalid pack blocks

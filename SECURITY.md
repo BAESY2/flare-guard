@@ -34,7 +34,9 @@ Especially interesting:
   (paths, process names, command lines) or by files in its state folder
   into doing something on behalf of an unprivileged program.
 * **Hooks and plugins**: injection into hook commands, a plugin escaping
-  the response policy.
+  the response policy, or any way for a non-elevated program to make an
+  elevated watcher run a command (the watcher only trusts a folder that is
+  administrator-owned and administrator-only; see `flare protect`).
 * **Privacy**: anything identifying in the intel report format, or any
   network traffic that is not a user-configured webhook or the opt-in
   intel endpoint.

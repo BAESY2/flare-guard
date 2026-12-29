@@ -43,6 +43,11 @@ flare rotate                  현재 설정·팩으로 미끼 다시 심기
 flare hooks test              대응 훅에 시험 경보 보내기
 ```
 
+플레어 폴더가 보호되어 있으면(관리자 터미널에서 `flare init`, 또는
+`flare protect`) 관리자만 쓸 수 있습니다. `config.toml` 이나 팩을 고칠 때는
+편집기를 "관리자 권한으로" 여세요. 이 보호가 있어야 관리자 권한으로 실행되는
+감시 프로세스가 설정 파일을 믿을 수 있습니다.
+
 팁: 먼저 샌드박스에서 시험하세요.
 `flare --home C:\flare-test\home init --root C:\flare-test\profile` 은 실제 프로필
 대신 `C:\flare-test\profile` 안에만 심습니다.
@@ -489,6 +494,12 @@ headers = { Authorization = "Bearer ..." }
 `script_host`, `installer_spawned_agent`, `tamper`, `unattributed` 가 들어갈 수
 있습니다. `poll` 백엔드에서는 `process` 와 `chain` 이 없습니다. 이 문서에는
 미끼 내용이나 기기 시드가 절대 들어가지 않습니다.
+
+훅은 감시 프로세스의 권한으로 실행됩니다. 관리자 터미널에서 시작한 감시는
+훅을 관리자 권한으로 실행하므로, 일반 프로그램이 플레어 폴더를 바꿀 수 없을
+때만 실행합니다. 그렇지 않으면 경고를 출력하고 명령 훅, 탐지 플러그인, 사용자
+규칙, 대응 설정을 건너뜁니다. 상태는 `flare doctor` 로 확인하고
+`flare protect` 로 해결합니다. (웹훅은 계속 전송됩니다.)
 
 훅도 방어 목적으로만 쓰세요. 훅은 내 컴퓨터에서, 내 컴퓨터에서 일어난 일에
 대해 실행됩니다. 훅으로 남의 시스템에 접속하거나 스캔하거나 보복하지 마세요.
