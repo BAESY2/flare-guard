@@ -91,9 +91,11 @@ already a tripwire.
   everything in it is administrator-owned and administrator-only; if not,
   it ignores command hooks, detector plugins, custom rules and response
   settings (it still detects and alerts) and tells you to run
-  `flare protect`. This check could only be exercised in part by the
-  automated tests (see the pull request that introduced it), so treat it as
-  defence in depth and prefer a protected folder.
+  `flare protect`. The CI machines do not use a UAC split token, so the
+  building blocks (taking ownership, setting and reading back the
+  permissions, the decision logic) are tested there, but the refusal has
+  not been exercised on a real split-token account. Treat it as defence in
+  depth and keep the folder protected.
 * **Recognising built-in decoys.** The built-in templates and wording are
   public. Names, places and values differ per device, but a motivated
   attacker could fingerprint the *style* (for example, the set of puzzle
