@@ -267,6 +267,12 @@ fn process_callback(shared: &Shared, cache: &ProcessCache, record: &EventRecord,
     });
 }
 
+/// Stop a session left behind by a watcher that was killed (ETW sessions
+/// outlive the process that created them). Harmless if there is none.
+pub fn stop_stale_session() {
+    let _ = stop_trace_by_name(SESSION_NAME);
+}
+
 /// A running ETW session. Dropping it stops the session.
 pub struct EtwSession {
     trace: Option<UserTrace>,

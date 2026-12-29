@@ -2,7 +2,6 @@
 name = "flare-guard"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
 description = "Deception-based defense against AI hacking agents and AI-driven infostealers: polymorphic decoys, canaries and token-burn traps for consumer Windows PCs."
 license = "Apache-2.0"
 repository = "https://github.com/BAESY2/flare-guard"

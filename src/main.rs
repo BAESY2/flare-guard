@@ -930,6 +930,17 @@ fn cmd_uninstall(app: &App, force: bool, purge: bool) -> Result<i32> {
             return Ok(2);
         }
     }
+    // An ETW session outlives a watcher that was killed rather than stopped;
+    // do not leave one behind (only when no watcher is running any more).
+    #[cfg(windows)]
+    {
+        let watcher_alive = WatchLock::read(&app.layout)
+            .map(|(pid, _, _)| platform::process_source().info(pid).is_some())
+            .unwrap_or(false);
+        if !watcher_alive && platform::is_elevated() {
+            platform::windows::etw::stop_stale_session();
+        }
+    }
     // Nothing of ours is left on disk (kept folders contain only the user's
     // own files): drop the state.
     let state = app.layout.state_dir();

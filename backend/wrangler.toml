@@ -1,0 +1,20 @@
+# Cloudflare Workers configuration for the optional flare-guard intel backend.
+# Nothing in flare-guard talks to this unless a user sets
+#   [intel] enabled = true, endpoint = "https://<your worker>"
+# in their config.toml.
+name = "flare-guard-intel"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# Create the database with:  npx wrangler d1 create flare-guard-intel
+# then paste the id below and apply the schema:
+#   npx wrangler d1 execute flare-guard-intel --remote --file=schema.sql
+[[d1_databases]]
+binding = "DB"
+database_name = "flare-guard-intel"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[vars]
+# A pattern is only published in the feed once it has been reported at least
+# this many times, so a single report never shows up on its own.
+MIN_REPORTS_TO_PUBLISH = "3"

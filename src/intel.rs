@@ -113,7 +113,15 @@ pub fn report_for(alert: &Alert) -> PatternReport {
     chain.extend(alert.chain.iter().take(7).map(|p| public_name(&p.name)));
     let mut tags: Vec<String> = alert.tags.clone();
     tags.sort();
-    let decoy_kind = alert.decoy.as_ref().map(|d| d.kind.clone()).filter(|k| k.len() <= 48);
+    // Kinds from third-party packs are chosen by their authors: share only
+    // the built-in vocabulary.
+    let decoy_kind = alert.decoy.as_ref().map(|d| {
+        if d.slot.starts_with("builtin/") {
+            d.kind.clone()
+        } else {
+            "custom".to_string()
+        }
+    });
     let canonical = format!(
         "{rule}|{}|{}|{}",
         decoy_kind.as_deref().unwrap_or(""),
@@ -215,6 +223,12 @@ mod tests {
         assert_eq!(r.chain, ["claude", "node", "npm", "other"]);
         assert_eq!(r.tags, ["ai_agent", "package_manager"]);
         assert_eq!(r.count_bucket, "2-4");
+        // the backend recomputes this hash from the same canonical string
+        // (see backend/src/validate.ts and its test)
+        assert_eq!(
+            r.pattern_hash,
+            util::sha256_hex(b"decoy_access|ssh_key|claude>node>npm>other|ai_agent,package_manager")
+        );
         let json = serde_json::to_string(&r).unwrap();
         for secret in [
             "gildong",
@@ -252,6 +266,14 @@ mod tests {
         assert_eq!(report_for(&a).rule, "custom");
         a.source = "plugin:mine".into();
         assert_eq!(report_for(&a).rule, "custom");
+    }
+
+    #[test]
+    fn decoy_kinds_from_custom_packs_are_not_shared() {
+        let mut a = alert();
+        a.decoy.as_mut().unwrap().slot = "gildong-pack/secret-kind/0".into();
+        a.decoy.as_mut().unwrap().kind = "gildong_secret_kind".into();
+        assert_eq!(report_for(&a).decoy_kind.as_deref(), Some("custom"));
     }
 
     #[test]

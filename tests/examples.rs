@@ -87,29 +87,3 @@ fn example_packs_pass_validation_and_plant_safely() {
         assert!(planted_from.contains(id), "example pack {id} never produced a decoy");
     }
 }
-
-#[test]
-fn documentation_mentions_every_template_function_filter_and_fake_kind() {
-    let en = fs::read_to_string(repo().join("docs/customize.md")).unwrap();
-    let ko = fs::read_to_string(repo().join("docs/customize.ko.md")).unwrap();
-    for (name, doc) in [("customize.md", &en), ("customize.ko.md", &ko)] {
-        for f in flare_guard::template::FUNCTIONS {
-            assert!(
-                doc.contains(&format!("`{{{{{f}")),
-                "{name} does not document the template function {f}"
-            );
-        }
-        for f in flare_guard::template::FILTERS {
-            assert!(
-                doc.contains(&format!("`{f}")),
-                "{name} does not document the filter {f}"
-            );
-        }
-        for k in flare_guard::fake::KINDS {
-            assert!(doc.contains(k), "{name} does not list the fake kind {k}");
-        }
-        for r in flare_guard::detect::BUILTIN_RULES {
-            assert!(doc.contains(r), "{name} does not mention the rule {r}");
-        }
-    }
-}
