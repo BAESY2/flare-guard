@@ -384,7 +384,35 @@ fn cmd_init(app: &App, seed_arg: Option<String>, root: Option<PathBuf>, dry_run:
         util::atomic_write(&app.config_path, EXAMPLE_CONFIG.as_bytes())?;
     }
     std::fs::create_dir_all(app.layout.packs_dir()).ok();
+    // Lock the (still empty) state folder down first, so the seed and the
+    // decoy list are never readable by other accounts or, on Windows, by
+    // non-elevated programs.
+    if app.config.general.protect_state && (cfg!(unix) || platform::is_elevated()) {
+        match platform::protect_state_dir(&app.layout.state_dir()) {
+            Ok(()) => manifest.state_protected = true,
+            Err(e) => eprintln!(
+                "{} {e:#}",
+                app.t(
+                    "warning: could not restrict the state folder:",
+                    "경고: 상태 폴더를 잠그지 못했습니다:"
+                )
+            ),
+        }
+    }
     seed.save(&app.layout.seed_path())?;
+    if manifest.state_protected && Seed::load(&app.layout.seed_path()).is_err() {
+        // Never leave an install that cannot read its own state.
+        let _ = platform::unprotect_state_dir(&app.layout.state_dir());
+        manifest.state_protected = false;
+        seed.save(&app.layout.seed_path())?;
+        eprintln!(
+            "{}",
+            app.t(
+                "warning: the restricted state folder was not readable; restrictions were removed again",
+                "경고: 잠근 상태 폴더를 읽을 수 없어 잠금을 다시 해제했습니다"
+            )
+        );
+    }
     manifest.save(&app.layout)?;
 
     let planter = Planter {
@@ -396,22 +424,6 @@ fn cmd_init(app: &App, seed_arg: Option<String>, root: Option<PathBuf>, dry_run:
         langs: app.langs(),
     };
     let report = planter.plant_all(&mut manifest, now)?;
-
-    if app.config.general.protect_state && (cfg!(unix) || platform::is_elevated()) {
-        match platform::protect_state_dir(&app.layout.state_dir()) {
-            Ok(()) => {
-                manifest.state_protected = true;
-                manifest.save(&app.layout)?;
-            }
-            Err(e) => eprintln!(
-                "{} {e:#}",
-                app.t(
-                    "warning: could not restrict the state folder:",
-                    "경고: 상태 폴더를 잠그지 못했습니다:"
-                )
-            ),
-        }
-    }
 
     println!(
         "{} {} ({})",

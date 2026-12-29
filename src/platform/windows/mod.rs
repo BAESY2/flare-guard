@@ -117,6 +117,10 @@ fn system32(exe: &str) -> PathBuf {
 
 /// Restrict a folder to Administrators and SYSTEM (well-known SIDs, so this
 /// works on any display language).
+///
+/// Only the folder's own ACL is replaced; files inside pick the new entries
+/// up through inheritance. (Applying the inheritable entries to each file
+/// with `/T` leaves the files without any usable entry.)
 pub fn protect_dir(dir: &Path) -> Result<()> {
     let out = Command::new(system32("icacls.exe"))
         .arg(dir)
@@ -126,10 +130,22 @@ pub fn protect_dir(dir: &Path) -> Result<()> {
             "*S-1-5-32-544:(OI)(CI)F",
             "/grant:r",
             "*S-1-5-18:(OI)(CI)F",
-            "/T",
             "/C",
             "/Q",
         ])
+        .output()
+        .context("cannot run icacls")?;
+    if !out.status.success() {
+        bail!("icacls failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(())
+}
+
+/// Undo `protect_dir`: back to the permissions inherited from the parent.
+pub fn unprotect_dir(dir: &Path) -> Result<()> {
+    let out = Command::new(system32("icacls.exe"))
+        .arg(dir)
+        .args(["/reset", "/T", "/C", "/Q"])
         .output()
         .context("cannot run icacls")?;
     if !out.status.success() {
@@ -163,5 +179,41 @@ pub fn init_console() {
     // SAFETY: plain Win32 call without pointers.
     unsafe {
         SetConsoleOutputCP(65001);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protected_folder_stays_usable_for_an_elevated_process() {
+        if !is_elevated() {
+            eprintln!("skipping: needs an elevated process");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(state.join("before.txt"), b"written before").unwrap();
+        protect_dir(&state).unwrap();
+        std::fs::write(state.join("after.txt"), b"written after").unwrap();
+        assert_eq!(std::fs::read(state.join("before.txt")).unwrap(), b"written before");
+        assert_eq!(std::fs::read(state.join("after.txt")).unwrap(), b"written after");
+        // the ACL now names only Administrators and SYSTEM
+        let out = Command::new(system32("icacls.exe")).arg(&state).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        let entries = text.lines().filter(|l| l.contains(":(")).count();
+        assert_eq!(entries, 2, "unexpected ACL:\n{text}");
+        unprotect_dir(&state).unwrap();
+        assert_eq!(std::fs::read(state.join("before.txt")).unwrap(), b"written before");
+        std::fs::remove_dir_all(&state).unwrap();
+    }
+
+    #[test]
+    fn known_folders_and_locale_resolve() {
+        assert!(known_folders::documents().map(|p| p.is_absolute()).unwrap_or(true));
+        assert!(user_locale().map(|l| !l.is_empty()).unwrap_or(true));
+        assert_eq!(from_wide(&wide("미끼 decoy")), "미끼 decoy");
     }
 }

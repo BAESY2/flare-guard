@@ -66,6 +66,19 @@ pub fn protect_state_dir(dir: &Path) -> Result<()> {
     }
 }
 
+/// Undo `protect_state_dir`.
+pub fn unprotect_state_dir(dir: &Path) -> Result<()> {
+    #[cfg(windows)]
+    {
+        windows::unprotect_dir(dir)
+    }
+    #[cfg(unix)]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
+
 /// This process and its ancestors (the shell or terminal it was started
 /// from). The response engine never acts on these.
 pub fn self_lineage_pids() -> Vec<u32> {
