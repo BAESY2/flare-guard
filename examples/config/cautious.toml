@@ -1,0 +1,29 @@
+# Example: a cautious home PC.
+# More decoys, freeze anything that sweeps several of them, push alerts to a phone.
+# Copy the parts you like into <flare home>/config.toml.
+
+[general]
+language = "ko"
+
+[decoys]
+density = "high"
+disable_kinds = ["mcp_config", "cloud_key"]   # not a developer machine
+
+[rotation]
+interval_hours = 72
+
+[response]
+mode = "alert"
+min_severity_for_action = "high"
+
+[response.per_rule]
+decoy_sweep = "suspend"        # freeze, then decide with `flare resume` / `flare kill`
+
+[allowlist]
+processes = ["%ProgramFiles%\\MyBackupTool\\backup.exe"]
+
+[[hooks.responder]]
+name = "phone-push"
+type = "webhook"
+url = "https://ntfy.example/replace-with-your-private-topic"
+min_severity = "high"

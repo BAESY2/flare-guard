@@ -245,7 +245,7 @@ fn try_place<'a>(
             continue;
         }
         let rel = ctx.render(&tail)?;
-        if let Err(e) = safety::check_rel_dir(&rel) {
+        if let Err(e) = safety::check_rel_dir(&rel).and_then(|_| safety::check_anchor_rel(&anchor, &rel)) {
             why.push(e);
             continue;
         }

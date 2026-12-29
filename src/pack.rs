@@ -472,10 +472,15 @@ fn validate_pack(p: &Pack, lib: &Library, issues: &mut Vec<Issue>) {
         for loc in &d.locations {
             match safety::split_location(loc, ANCHOR_NAMES) {
                 Err(e) => push(err, &what, e),
-                Ok((_, tail)) => {
+                Ok((anchor, tail)) => {
                     if let Err(e) = template::check(&tail, lib) {
                         push(err, &what, format!("location '{loc}': {e}"));
                     } else {
+                        if let Err(e) =
+                            safety::check_anchor_rel(&anchor, &template::literal_text(&tail).unwrap_or_default())
+                        {
+                            push(err, &what, e);
+                        }
                         let literal = template::literal_text(&tail).unwrap_or_default().replace('\u{1}', "x");
                         if let Err(e) = safety::check_rel_dir(&literal) {
                             push(err, &what, e);
@@ -681,6 +686,7 @@ text = ["preimage of {{{{hex:64}}}}"]
             "{{appdata}}/Microsoft/Windows/Start Menu/Programs/Startup",
             "{{home}}/project/.git",
             "{{localappdata}}/Google/Chrome/User Data/Default",
+            "{{home}}/AppData/Roaming/Exodus",
             "{{nowhere}}/x",
         ] {
             let e = errors_for(&decoy(&format!(

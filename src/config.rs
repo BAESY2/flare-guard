@@ -398,6 +398,15 @@ pub struct Config {
     pub intel: IntelConfig,
 }
 
+/// Absolute path in either Windows (`C:\dir`, `\\server\share`) or Unix
+/// (`/dir`) notation, so a config file can be checked on any platform.
+pub fn looks_absolute(p: &str) -> bool {
+    let b = p.as_bytes();
+    p.starts_with('/')
+        || p.starts_with("\\\\")
+        || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/'))
+}
+
 /// True for URLs that keep alert data off the clear-text network.
 pub fn url_is_acceptable(url: &str) -> bool {
     let u = url.trim().to_lowercase();
@@ -453,7 +462,7 @@ impl Config {
             }
         }
         for d in &self.decoys.exclude_dirs {
-            if !Path::new(d).is_absolute() {
+            if !looks_absolute(d) {
                 problems.push(format!("decoys.exclude_dirs: \"{d}\" must be an absolute path"));
             }
         }
@@ -705,6 +714,16 @@ args = ["d.py"]
         let c = Config::default();
         assert_eq!(c.decoy_languages("ko"), vec!["ko", "en"]);
         assert_eq!(c.decoy_languages("en"), vec!["en"]);
+    }
+
+    #[test]
+    fn absolute_paths_in_either_notation() {
+        for p in ["C:\\src", "d:/work", "\\\\nas\\share", "/home/me/src"] {
+            assert!(looks_absolute(p), "{p}");
+        }
+        for p in ["src", "..\\x", "C:", "C:relative"] {
+            assert!(!looks_absolute(p), "{p}");
+        }
     }
 
     #[test]

@@ -378,6 +378,23 @@ pub fn check_rel_dir(rel: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Rules that depend on which anchor a relative folder hangs off.
+pub fn check_anchor_rel(anchor: &str, rel: &str) -> Result<(), String> {
+    let first = rel
+        .replace('\\', "/")
+        .split('/')
+        .find(|p| !p.is_empty())
+        .unwrap_or("")
+        .to_lowercase();
+    if anchor == "home" && first == "appdata" {
+        return Err(format!(
+            "location '{{{{home}}}}/{rel}' reaches into AppData; use the {{{{appdata}}}} or {{{{localappdata}}}} anchor, \
+             which only allows folders that no installed application owns"
+        ));
+    }
+    Ok(())
+}
+
 /// Split a location template such as `{{home}}/.ssh` into its anchor name and
 /// the remainder. The anchor must be the very first thing in the string.
 pub fn split_location(loc: &str, anchors: &[&str]) -> Result<(String, String), String> {
@@ -768,6 +785,15 @@ mod tests {
         ] {
             assert!(check_rel_dir(good).is_ok(), "{good:?}: {:?}", check_rel_dir(good));
         }
+    }
+
+    #[test]
+    fn appdata_cannot_be_reached_through_the_home_anchor() {
+        assert!(check_anchor_rel("home", "AppData/Roaming/Exodus").is_err());
+        assert!(check_anchor_rel("home", "appdata\\Local\\x").is_err());
+        assert!(check_anchor_rel("home", ".ssh").is_ok());
+        assert!(check_anchor_rel("appdata", "Exodus/exodus.wallet").is_ok());
+        assert!(check_anchor_rel("documents", "AppData notes").is_ok());
     }
 
     #[test]

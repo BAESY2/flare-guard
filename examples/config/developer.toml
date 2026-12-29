@@ -1,0 +1,52 @@
+# Example: a developer workstation that runs AI coding agents.
+# Agents may stumble over decoys while doing legitimate work, so agent-related
+# alerts stay alert-only, while anything else that sweeps decoys is frozen.
+
+[decoys]
+density = "normal"
+languages = ["en", "ko"]
+exclude_dirs = ["C:\\src"]                  # never plant inside the source tree
+
+[detection]
+hunt_threshold = 12                          # grep-heavy tooling: be less twitchy
+hunt_min_dirs = 6
+
+[[detection.rule]]
+name = "kube-config-read"
+paths = ["*/.kube/config"]
+events = ["open"]
+processes = ["node*", "python*", "powershell*", "pwsh*", "cmd*"]
+severity = "medium"
+message = "A script host read the real kubeconfig"
+
+[[detection.rule]]
+name = "ssh-key-bulk-read"
+paths = ["*/.ssh/*"]
+events = ["open"]
+threshold = 4
+window_secs = 30
+severity = "high"
+message = "Several SSH keys were read in a short time"
+
+[response]
+mode = "suspend"
+ai_agent_mode = "alert"
+min_severity_for_action = "high"
+
+[response.per_rule]
+credential_hunt = "alert"
+kube-config-read = "alert"
+
+[agents]
+ai_agents = ["my-internal-agent"]
+
+[[hooks.responder]]
+name = "log-to-file"
+type = "command"
+command = "powershell"
+args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\Users\\me\\flare-hooks\\on-alert.ps1"]
+
+[[hooks.detector]]
+name = "offhours"
+command = "python"
+args = ["C:\\Users\\me\\flare-hooks\\detector_offhours.py"]

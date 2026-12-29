@@ -844,7 +844,10 @@ fn cmd_rotate(app: &App) -> Result<()> {
         seed: &seed,
         langs: app.langs(),
     };
-    let (retired, planted) = planter.rotate_all(&mut m, util::now_unix())?;
+    deploy::maintenance_touch(&app.layout);
+    let result = planter.rotate_all(&mut m, util::now_unix());
+    deploy::maintenance_touch(&app.layout);
+    let (retired, planted) = result?;
     println!(
         "{} {} / {} {} ({})",
         app.t("Old decoys removed:", "제거한 이전 미끼:"),
@@ -891,7 +894,10 @@ fn cmd_uninstall(app: &App, force: bool, purge: bool) -> Result<i32> {
         }
     }
     let (mut m, _seed, _anchors) = app.installed()?;
-    let report = deploy::uninstall(&mut m, &app.layout, force, util::now_unix())?;
+    deploy::maintenance_touch(&app.layout);
+    let report = deploy::uninstall(&mut m, &app.layout, force, util::now_unix());
+    deploy::maintenance_touch(&app.layout);
+    let report = report?;
     println!(
         "{} {} ({} {})",
         app.t("Decoys removed:", "제거한 미끼:"),

@@ -216,7 +216,37 @@ impl Engine {
         (self.notifier)(Notice::Info(msg));
     }
 
+    /// Reload the manifest if another flare process changed it.
+    fn reload_manifest_if_changed(&mut self) {
+        let stamp = manifest_stamp(&self.layout);
+        if stamp == self.manifest_stamp {
+            return;
+        }
+        match Manifest::load(&self.layout) {
+            Ok(m) => {
+                self.manifest = m;
+                self.refresh_watch_set();
+                self.info(format!("decoy list reloaded ({} decoys)", self.manifest.decoys.len()));
+            }
+            Err(_) => {
+                // uninstalled underneath us: nothing left to watch
+                self.manifest.decoys.clear();
+                self.refresh_watch_set();
+            }
+        }
+    }
+
     pub fn handle_event(&mut self, ev: FileEvent) {
+        // The poll backend cannot tell who touched a file. While a flare
+        // command (`rotate`, `uninstall`) is replacing decoys, its changes
+        // must not be mistaken for an intrusion.
+        if ev.pid.is_none() {
+            let grace = Duration::from_millis(self.config.detection.poll_interval_ms * 2 + 3000);
+            if crate::deploy::maintenance_recent(&self.layout, grace) && self.detector.is_decoy(&ev.path) {
+                self.reload_manifest_if_changed();
+                return;
+            }
+        }
         if !self.plugins.is_empty() && ev.pid != Some(std::process::id()) {
             let proc_info = ev.pid.and_then(|p| self.procs.info(p));
             let line = hooks::event_line(&ev, proc_info.as_ref(), self.detector.is_decoy(&ev.path));
@@ -349,21 +379,7 @@ impl Engine {
         self.last_slow_tick = Instant::now();
 
         // Another flare process (e.g. `flare rotate`) changed the manifest.
-        let stamp = manifest_stamp(&self.layout);
-        if stamp != self.manifest_stamp {
-            match Manifest::load(&self.layout) {
-                Ok(m) => {
-                    self.manifest = m;
-                    self.refresh_watch_set();
-                    self.info(format!("decoy list reloaded ({} decoys)", self.manifest.decoys.len()));
-                }
-                Err(_) => {
-                    // uninstalled underneath us: nothing left to watch
-                    self.manifest.decoys.clear();
-                    self.refresh_watch_set();
-                }
-            }
-        }
+        self.reload_manifest_if_changed();
 
         // `flare allow` or the tray's "allow this program" changed the list.
         let stamp = allow_stamp(&self.layout);
@@ -703,6 +719,30 @@ mod tests {
         f.engine.tick();
         assert_eq!(f.engine.manifest().decoys.len(), 3);
         assert_eq!(f.engine.watched().lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn changes_made_by_a_flare_command_are_not_alerts_in_poll_mode() {
+        let mut f = fx(|_| {});
+        let d0 = f.engine.manifest().decoys[0].path.clone();
+        let d1 = f.engine.manifest().decoys[1].path.clone();
+        let unattributed = |p: &std::path::Path| FileEvent {
+            time_ms: util::now_millis(),
+            path: p.to_path_buf(),
+            kind: EventKind::Missing,
+            pid: None,
+        };
+        // `flare rotate` in another process announces itself ...
+        crate::deploy::maintenance_touch(&f.layout);
+        f.engine.handle_event(unattributed(&d0));
+        assert!(
+            f.alerts.lock().unwrap().is_empty(),
+            "flare's own maintenance must not alert"
+        );
+        // ... but the marker only covers a few seconds
+        std::fs::remove_file(f.layout.state_dir().join("maintenance.lock")).unwrap();
+        f.engine.handle_event(unattributed(&d1));
+        assert_eq!(f.alerts.lock().unwrap().len(), 1);
     }
 
     #[test]

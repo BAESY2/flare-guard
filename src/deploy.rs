@@ -163,25 +163,61 @@ pub fn plant(planned: Vec<Planned>, manifest: &mut Manifest, layout: &Layout, no
     Ok(report)
 }
 
+/// Cheap integrity check from metadata only (existence, size, timestamp).
+/// It deliberately does not read the file: reading would move the access
+/// time that the poll backend uses as its tripwire.
 pub fn status_of(entry: &DecoyEntry) -> FileStatus {
     match fs::symlink_metadata(&entry.path) {
         Err(_) => FileStatus::Missing,
         Ok(m) if !m.is_file() => FileStatus::Modified,
         Ok(m) => {
-            if m.len() != entry.size {
-                return FileStatus::Modified;
-            }
-            match fs::read(&entry.path) {
-                Ok(data) if util::sha256_hex(&data) == entry.sha256 => FileStatus::Intact,
-                _ => FileStatus::Modified,
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64);
+            if m.len() == entry.size && mtime == Some(entry.mtime) {
+                FileStatus::Intact
+            } else {
+                FileStatus::Modified
             }
         }
     }
 }
 
+/// Full integrity check: the content hash must match what was planted.
+pub fn content_status(entry: &DecoyEntry) -> FileStatus {
+    match fs::symlink_metadata(&entry.path) {
+        Err(_) => FileStatus::Missing,
+        Ok(m) if !m.is_file() || m.len() != entry.size => FileStatus::Modified,
+        Ok(_) => match fs::read(&entry.path) {
+            Ok(data) if util::sha256_hex(&data) == entry.sha256 => FileStatus::Intact,
+            _ => FileStatus::Modified,
+        },
+    }
+}
+
+/// Mark that a flare command (rotate, uninstall) is changing decoys right
+/// now. A watcher running the poll backend cannot tell who touched a file,
+/// so it uses this marker to avoid raising alerts about flare's own work.
+pub fn maintenance_touch(layout: &Layout) {
+    let path = layout.state_dir().join("maintenance.lock");
+    let _ = util::atomic_write(&path, util::now_unix().to_string().as_bytes());
+}
+
+/// True if a flare command changed decoys within the last `window`.
+pub fn maintenance_recent(layout: &Layout, window: Duration) -> bool {
+    fs::metadata(layout.state_dir().join("maintenance.lock"))
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .map(|age| age <= window)
+        .unwrap_or(false)
+}
+
 /// Remove one decoy file if it is still exactly what was planted.
 pub fn remove_entry(entry: &DecoyEntry, force: bool) -> RemoveOutcome {
-    match status_of(entry) {
+    match content_status(entry) {
         FileStatus::Missing => RemoveOutcome::Missing,
         FileStatus::Modified if !force => RemoveOutcome::Modified,
         FileStatus::Modified | FileStatus::Intact => {
@@ -515,6 +551,41 @@ mod tests {
         assert_eq!(r.removed, 1);
         assert!(!victim.exists());
         assert!(m.leftovers.is_empty() && m.created_dirs.is_empty());
+    }
+
+    #[test]
+    fn shallow_status_does_not_read_but_deep_status_hashes() {
+        let f = fx();
+        let mut m = Manifest::new("d".into(), None, 0);
+        ctx(&f).plant_all(&mut m, 1_780_000_000).unwrap();
+        assert!(m.decoys.iter().all(|d| content_status(d) == FileStatus::Intact));
+        let d = m.decoys[0].clone();
+        // same size, same timestamp, different bytes: only the deep check notices
+        let mut data = fs::read(&d.path).unwrap();
+        data[0] ^= 0xff;
+        fs::write(&d.path, &data).unwrap();
+        set_file_times(&d.path, d.mtime).unwrap();
+        assert_eq!(status_of(&d), FileStatus::Intact);
+        assert_eq!(content_status(&d), FileStatus::Modified);
+        assert_eq!(
+            remove_entry(&d, false),
+            RemoveOutcome::Modified,
+            "removal always uses the deep check"
+        );
+        // a changed timestamp or size is caught by the shallow check
+        fs::write(&d.path, b"short").unwrap();
+        assert_eq!(status_of(&d), FileStatus::Modified);
+        fs::remove_file(&d.path).unwrap();
+        assert_eq!(status_of(&d), FileStatus::Missing);
+    }
+
+    #[test]
+    fn maintenance_marker_expires() {
+        let f = fx();
+        assert!(!maintenance_recent(&f.layout, Duration::from_secs(5)));
+        maintenance_touch(&f.layout);
+        assert!(maintenance_recent(&f.layout, Duration::from_secs(5)));
+        assert!(!maintenance_recent(&f.layout, Duration::ZERO));
     }
 
     #[test]
