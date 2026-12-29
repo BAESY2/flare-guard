@@ -120,6 +120,41 @@ Assert (-not $st.watcher) "no watcher is reported once it has exited"
 $sessions = (logman query -ets | Out-String)
 Assert ($sessions -notmatch "flare-guard") "the ETW session was closed"
 
+Write-Host "== response: suspend the reading process, then let the user decide =="
+Set-Content -LiteralPath (Join-Path $fhome "config.toml") -Value "[response]`nmode = `"suspend`"`n" -Encoding Ascii
+Invoke-Flare config check | Write-Host
+$watch2 = Start-Process -FilePath $exe -ArgumentList @("--home", "`"$fhome`"", "watch", "--backend", "etw", "--duration", "30", "--json") `
+    -RedirectStandardOutput (Join-Path $root "watch.out") -RedirectStandardError (Join-Path $root "watch.err") -PassThru -NoNewWindow
+$null = $watch2.Handle
+$up = $false
+for ($i = 0; $i -lt 80; $i++) {
+    $st = Invoke-Flare status --json | Out-String | ConvertFrom-Json
+    if ($st.watcher) { $up = $true; break }
+    Start-Sleep -Milliseconds 250
+}
+Assert $up "second watcher is running"
+Start-Sleep -Seconds 4
+$target = @(Get-Decoys | Where-Object { $_.kind -in @("password_note", "seed_note", "api_notes") })[0].path
+# a program that reads a decoy and then keeps running
+$reader = Start-Process -FilePath "cmd.exe" -ArgumentList @("/c", "type `"$target`" > NUL & ping -n 25 127.0.0.1 > NUL") -PassThru -NoNewWindow
+$null = $reader.Handle
+$frozen = @()
+for ($i = 0; $i -lt 40; $i++) {
+    $frozen = @(Get-Alerts | Where-Object { $_.action -eq "suspend" })
+    if ($frozen.Count -ge 1) { break }
+    Start-Sleep -Milliseconds 500
+}
+Assert ($frozen.Count -eq 1) "the reading process was suspended"
+Assert ($frozen[0].process.pid -eq $reader.Id) "the suspended process is the one that read the decoy"
+Assert (-not $reader.HasExited) "a suspended process is still there, waiting for a decision"
+Invoke-Flare kill $reader.Id | Write-Host
+Assert ($reader.WaitForExit(15000)) "flare kill terminated the suspended process"
+Get-Process -Name ping -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+$refused = & $exe --home $fhome kill $PID 2>&1
+Assert ($LASTEXITCODE -ne 0) "flare kill refuses a process it did not suspend"
+Assert ($watch2.WaitForExit(120000)) "second watcher exited"
+Remove-Item -LiteralPath (Join-Path $fhome "config.toml")
+
 Write-Host "== tray smoke test =="
 $tray = Start-Process -FilePath $exe -ArgumentList @("--home", "`"$fhome`"", "tray", "--backend", "poll") -PassThru -NoNewWindow `
     -RedirectStandardOutput (Join-Path $root "tray.out") -RedirectStandardError (Join-Path $root "tray.err")
@@ -135,8 +170,8 @@ Invoke-Flare rotate | Write-Host
 Assert ((Get-Decoys).Count -eq 14) "rotation planted a fresh set"
 Invoke-Flare trace $a.decoy.canary | Write-Host
 Invoke-Flare uninstall | Write-Host
-$left = @(Get-ChildItem -LiteralPath $prof -Recurse -File -Force)
-Assert ($left.Count -eq 0) "uninstall left no file behind (found: $($left.FullName -join ', '))"
+$left = @(Get-ChildItem -LiteralPath $prof -Recurse -File -Force | ForEach-Object { $_.FullName })
+Assert ($left.Count -eq 0) "uninstall left no file behind (found: $($left -join ', '))"
 Assert (-not (Test-Path (Join-Path $fhome "state"))) "state folder removed"
 
 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

@@ -1,5 +1,8 @@
 # flare-guard (플레어)
 
+[![CI](https://github.com/BAESY2/flare-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/BAESY2/flare-guard/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 **Deception-based defense against AI hacking agents and AI-driven infostealers, for your own Windows PC.**
 
 한국어: [README.ko.md](README.ko.md)
