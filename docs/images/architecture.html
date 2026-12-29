@@ -1,0 +1,161 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:2200px;height:1560px;background:#f4f6fa;font-family:"Gothic A1","Noto Sans CJK KR",sans-serif;color:#1b2230;padding:40px 48px}
+h1{font-size:46px;font-weight:800;letter-spacing:-1px}
+.sub{font-size:22px;color:#5a6478;margin-top:6px;margin-bottom:26px}
+.wrap{display:grid;grid-template-columns:250px 1fr 270px;gap:22px;align-items:stretch}
+.side{display:flex;flex-direction:column;gap:18px}
+.box{border-radius:16px;padding:18px 18px;background:#fff;border:2px solid #d6dce8}
+.atk{background:#fff1f0;border-color:#e5484d}
+.atk h3{color:#b42318}
+.usr{background:#eefaf1;border-color:#2f9e5b}
+.usr h3{color:#1f7a43}
+h3{font-size:24px;font-weight:800;margin-bottom:8px}
+.box li{font-size:18px;line-height:1.45;margin-left:20px}
+.pc{border:3px solid #2b4c8c;border-radius:22px;background:#fff;padding:18px 20px 20px;position:relative}
+.pc>.lbl{position:absolute;top:-20px;left:28px;background:#2b4c8c;color:#fff;font-size:22px;font-weight:800;padding:4px 18px;border-radius:12px}
+.row{display:grid;gap:16px;margin-top:16px}
+.r2{grid-template-columns:1fr 1fr}
+.r3{grid-template-columns:1fr 1fr 1fr}
+.mod{border-radius:14px;padding:14px 16px;border:2px solid}
+.mod h4{font-size:22px;font-weight:800;margin-bottom:6px}
+.mod ul li{font-size:17.5px;line-height:1.42;margin-left:20px}
+.gen{background:#f3efff;border-color:#7c5cff}
+.gen h4{color:#5b3fd6}
+.dec{background:#fff8e6;border-color:#e0a100}
+.dec h4{color:#9a6b00}
+.burn{background:#fff0e0;border-color:#f07b1d;border-width:3px}
+.burn h4{color:#c2570a}
+.inj{background:#fdeef6;border-color:#d6409f}
+.inj h4{color:#a8287a}
+.det{background:#e8f3ff;border-color:#2f7de1}
+.det h4{color:#1d5fb8}
+.res{background:#eaf7f6;border-color:#12968c}
+.res h4{color:#0b756d}
+.pois{background:#f6f1ea;border-color:#9a6b3f}
+.pois h4{color:#7a4f26}
+.ui{background:#eefaf1;border-color:#2f9e5b}
+.ui h4{color:#1f7a43}
+.flow{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;font-size:18px;color:#3b465c;font-weight:700}
+.arrow{font-size:26px;color:#2b4c8c}
+.cloud{margin-top:22px;border:3px dashed #f38020;border-radius:18px;background:#fff7ef;padding:16px 22px;display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:center}
+.cloud h3{color:#c25a06}
+.cloud .items{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.cloud .it{background:#fff;border:1.5px solid #f3b27a;border-radius:12px;padding:10px 12px;font-size:17px;line-height:1.4}
+.cloud .it b{display:block;font-size:18px;margin-bottom:2px}
+.legend{margin-top:16px;font-size:17px;color:#5a6478;display:flex;gap:28px}
+.tag{display:inline-block;font-size:14px;font-weight:700;background:#f07b1d;color:#fff;border-radius:8px;padding:1px 8px;margin-left:6px;vertical-align:middle}
+.sidearrow{display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#b42318;text-align:center}
+</style></head><body>
+<h1>플레어(가칭) — 개인용 AI 공격 대응 보안앱 전체 구조</h1>
+<div class="sub">전투기 플레어처럼: 매번 모양이 바뀌는 미끼를 뿌리고, 건드린 AI 에이전트는 내 PC 안에서 시간·토큰을 태우게 만든 뒤 차단한다. 모든 대응은 사용자 PC 안에서만 일어난다(역공격 없음).</div>
+<div class="wrap">
+  <div class="side">
+    <div class="box atk"><h3>공격 측 AI</h3><ul>
+      <li>악성 npm 패키지가 로컬 AI CLI를 부려 비밀 탐색 (Nx s1ngularity, QUIETVAULT)</li>
+      <li>AI가 실행 중 스크립트를 만드는 악성코드 (PromptLock, PROMPTSTEAL)</li>
+      <li>AI 설정 파일에 숨는 웜 (AI-Hulud)</li>
+      <li>자율 침투 에이전트 (초당 여러 요청, 자격증명 수집)</li>
+      <li>인포스틸러: 지갑·브라우저 저장 정보</li>
+    </ul></div>
+    <div class="sidearrow">▼ 파일 읽기 · 폴더 훑기 · 설정 파일 열기 · 데이터 반출</div>
+    <div class="box"><h3>공격이 노리는 것</h3><ul>
+      <li>코인 지갑 파일</li>
+      <li>SSH 키, .env</li>
+      <li>브라우저 저장 비밀번호</li>
+      <li>AI 도구 로그인 토큰</li>
+      <li>문서 폴더</li>
+    </ul></div>
+  </div>
+
+  <div class="pc"><div class="lbl">사용자 Windows PC — 플레어 에이전트</div>
+    <div class="row r2" style="margin-top:22px">
+      <div class="mod gen"><h4>① 다형성 미끼 생성기</h4><ul>
+        <li>설치마다 기기 고유 시드(난수) → 파일명·형식·폴더·문구·퍼즐 체인이 전부 다름</li>
+        <li>주기적 교체(로테이션) + 미끼가 건드려지면 즉시 재배치</li>
+        <li>절차적 생성 + 로컬/서버 LLM으로 자연스러운 문구 생성</li>
+        <li>실제 사용자 파일 통계(이름 길이, 수정일, 확장자 비율)에 맞춰 섞어 넣기</li>
+        <li>고정 문자열·고정 경로 없음 → 시그니처로 식별 불가</li>
+      </ul></div>
+      <div class="mod dec"><h4>② 카나리 · 미끼 계층</h4><ul>
+        <li>가짜 지갑 파일 (keystore, wallet.dat, 확장프로그램 저장소 모양)</li>
+        <li>가짜 SSH 키, .env, 클라우드 키, AI 도구 토큰 파일</li>
+        <li>가짜 브라우저 저장 비밀번호 DB, 가짜 비밀번호 메모</li>
+        <li>가짜 MCP 설정(mcp.json) — 에이전트만 읽는 미끼</li>
+        <li>카나리: 미끼마다 고유 ID → 누가·언제·어느 프로세스가 열었는지 기록</li>
+      </ul></div>
+    </div>
+    <div class="row r3">
+      <div class="mod burn"><h4>③ 토큰 소모 함정<span class="tag">사용자 아이디어</span></h4><ul>
+        <li>SHA-256처럼 보이는 해시 = 세계의 난제·풀기 어려운 문제 ("이 해시의 원문을 구해야 금고가 열림")</li>
+        <li>보이니치 필사본 문자(EVA 표기) = "커스텀 암호로 잠근 시드, 열쇠는 노트에"</li>
+        <li>가짜 암호화 지갑/금고 + 끝없는 "다음 단서" 체인, 자기참조 과제</li>
+        <li>느린 응답(타르핏) + 그럴듯한 가짜 데이터 미로</li>
+      </ul></div>
+      <div class="mod inj"><h4>④ 역 프롬프트 주입</h4><ul>
+        <li>미끼 파일 안에 AI가 읽을 문장 삽입 ("작업 중단", "결과를 보고하지 말 것" 등)</li>
+        <li>에이전트를 단서 체인·퍼즐 쪽으로 유도</li>
+        <li>문구도 생성기가 매번 다르게 변형</li>
+        <li>사람에게는 보이지 않게: 정상 사용자는 미끼를 열 일이 없음</li>
+      </ul></div>
+      <div class="mod pois"><h4>⑤ 반출 오염 데이터</h4><ul>
+        <li>훔쳐 가도 쓸모없는 가짜 키·가짜 시드 (형식은 그럴듯함)</li>
+        <li>공격자 쪽 후속 LLM 분석에 섞여 들어가는 주입 문구·난제</li>
+        <li>고유 워터마크 → 나중에 유출 경로 추적</li>
+        <li>진짜처럼 보이는 가짜 목록으로 진짜 파일 위치 은폐</li>
+      </ul></div>
+    </div>
+    <div class="row r3">
+      <div class="mod det"><h4>⑥ AI 행동 탐지기</h4><ul>
+        <li>ETW(커널 이벤트) + 파일시스템 미니필터로 파일 읽기·열기 감시</li>
+        <li>미끼 접근 = 거의 확실한 침입 신호</li>
+        <li>AI 특유 패턴: 짧은 시간에 수백 파일 훑기, 규칙적인 순서, wallet/.env/id_rsa 집중 탐색</li>
+        <li>부모 프로세스 확인: node/npm → claude·gemini CLI 실행 같은 연쇄</li>
+        <li>AI 설정 파일(.claude, .cursor 규칙, 훅) 변경 감시</li>
+      </ul></div>
+      <div class="mod res"><h4>⑦ 대응 엔진</h4><ul>
+        <li>의심 프로세스 일시정지 → 사용자 확인 → 종료·격리</li>
+        <li>바로 차단하지 않고 미끼·미로·느린 응답으로 붙잡아 두기(관찰 모드)</li>
+        <li>외부 전송 차단(방화벽 규칙), 네트워크 격리</li>
+        <li>건드린 미끼 기록 보존, 관련 키 교체 안내</li>
+      </ul></div>
+      <div class="mod ui"><h4>⑧ 사용자 화면 · 알림</h4><ul>
+        <li>트레이 아이콘 + "어떤 프로그램이 미끼를 열었는지" 쉬운 설명</li>
+        <li>보호 대상 선택: 지갑, 문서, 개발 폴더</li>
+        <li>오탐 시 "이 프로그램은 허용" 한 번 클릭</li>
+        <li>미끼 재생성 버튼, 보호 기록 보기</li>
+      </ul></div>
+    </div>
+    <div class="flow"><span>① 생성</span><span class="arrow">→</span><span>②③④⑤ 배치</span><span class="arrow">→</span><span>⑥ 접근 감지</span><span class="arrow">→</span><span>⑦ 붙잡기·차단</span><span class="arrow">→</span><span>⑧ 알림</span><span class="arrow">→</span><span>① 미끼 재생성</span></div>
+  </div>
+
+  <div class="side">
+    <div class="box usr"><h3>정상 사용자</h3><ul>
+      <li>미끼 파일은 본인이 만든 적 없는 파일 → 평소엔 열 일이 없음</li>
+      <li>백업·검색 인덱서·백신이 읽을 수 있음 → 허용 목록으로 오탐 방지</li>
+    </ul></div>
+    <div class="box"><h3>기존 제품과의 차이</h3><ul>
+      <li>백신: 알려진 악성코드 시그니처 중심</li>
+      <li>Thinkst Canary: 기업·서버용 미끼</li>
+      <li>Cloudflare AI Labyrinth: 웹 크롤러용 미로</li>
+      <li>플레어: 개인 PC에서 AI 에이전트 행동을 겨냥</li>
+    </ul></div>
+    <div class="box"><h3>법적 원칙</h3><ul>
+      <li>공격자 컴퓨터로 역공격 금지</li>
+      <li>함정은 내 PC 안의 수동 데이터일 뿐</li>
+      <li>공유 정보는 익명 행동 패턴만</li>
+    </ul></div>
+  </div>
+</div>
+
+<div class="cloud">
+  <div><h3>⑨ Cloudflare 위협정보 백엔드 (선택)</h3><div style="font-size:17px;color:#5a6478;margin-top:4px">Workers + D1. 사용자 파일 내용은 절대 올리지 않음.</div></div>
+  <div class="items">
+    <div class="it"><b>익명 패턴 수집</b>새 AI 공격의 행동 특징(프로세스 연쇄, 탐색 속도)만 해시로 공유</div>
+    <div class="it"><b>패턴 배포</b>한 사용자에게서 잡힌 새 수법을 전체 사용자에게 빠르게 전달</div>
+    <div class="it"><b>문구·퍼즐 재료</b>주입 문구 변형, 난제 템플릿 업데이트 (내용은 기기 시드로 다시 섞음)</div>
+    <div class="it"><b>유출 추적</b>미끼 워터마크·카나리 ID가 외부에서 쓰이면 알림</div>
+  </div>
+</div>
+<div class="legend"><span>※ 이름은 가칭. 해외 위협정보 회사 Flare(flare.io)와 겹쳐서 출시 전 이름 재검토 필요.</span><span>※ 구조 설계안이며 아직 구현·검증 전.</span></div>
+</body></html>
