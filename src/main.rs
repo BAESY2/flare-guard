@@ -1616,17 +1616,30 @@ fn cmd_doctor(app: &App) -> Result<()> {
         app.t("flare folder is administrator-only", "플레어 폴더가 관리자 전용"),
         if !app.layout.home.exists() {
             app.t("(not created yet)", "(아직 없음)")
-        } else if platform::folder_is_trusted_for_elevation(&app.layout.home) && (cfg!(unix) || elevated) {
-            app.t(
-                "yes, or not needed for this account",
-                "예 (또는 이 계정에서는 필요 없음)",
-            )
-        } else if elevated {
-            app.t("NO - run `flare protect`", "아니오 - `flare protect` 실행 필요")
         } else {
-            app.t("unknown (not elevated)", "알 수 없음 (관리자 권한 아님)")
+            match platform::home_is_protected(&app.layout.home) {
+                Some(true) => yes,
+                Some(false) => app.t("no - run `flare protect`", "아니오 - `flare protect` 실행 권장"),
+                None => app.t("unknown (not elevated)", "알 수 없음 (관리자 권한 아님)"),
+            }
         }
     );
+    if cfg!(windows) {
+        println!(
+            "  {:<38} {}",
+            app.t("elevated through UAC (split token)", "UAC 로 권한 상승 (분리 토큰)"),
+            if platform::has_split_token() { yes } else { no }
+        );
+        println!(
+            "  {:<38} {}",
+            app.t("elevated watcher trusts this folder", "관리자 감시가 이 폴더를 신뢰"),
+            if platform::folder_is_trusted_for_elevation(&app.layout.home) {
+                yes
+            } else {
+                no
+            }
+        );
+    }
     let la = match platform::last_access_updates_enabled() {
         Some(true) => yes,
         Some(false) => app.t(

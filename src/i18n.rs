@@ -125,10 +125,10 @@ impl Lang {
                 format!("{who} {} a decoy file: {decoy}", self.verb(a.event))
             }
             ("decoy_access", Lang::Ko) => {
-                format!("{who} 이(가) 미끼 파일을 {}: {decoy}", self.verb(a.event))
+                format!("{who}이(가) 미끼 파일을 {}: {decoy}", self.verb(a.event))
             }
             ("decoy_sweep", Lang::En) => format!("{who} touched {} different decoy files in a short time", a.count),
-            ("decoy_sweep", Lang::Ko) => format!("{who} 이(가) 짧은 시간에 미끼 파일 {}개를 건드렸습니다", a.count),
+            ("decoy_sweep", Lang::Ko) => format!("{who}이(가) 짧은 시간에 미끼 파일 {}개를 건드렸습니다", a.count),
             ("credential_hunt", Lang::En) => {
                 format!(
                     "{who} is opening many secret-looking files ({} so far) across your folders",
@@ -137,7 +137,7 @@ impl Lang {
             }
             ("credential_hunt", Lang::Ko) => {
                 format!(
-                    "{who} 이(가) 여러 폴더에서 비밀 정보처럼 보이는 파일을 잇달아 열고 있습니다 ({}개)",
+                    "{who}이(가) 여러 폴더에서 비밀 정보처럼 보이는 파일을 잇달아 열고 있습니다 ({}개)",
                     a.count
                 )
             }
@@ -145,7 +145,7 @@ impl Lang {
                 format!("{who} read flare-guard's own decoy list or seed")
             }
             ("state_tamper", Lang::Ko) => {
-                format!("{who} 이(가) 플레어의 미끼 목록 또는 시드를 읽었습니다")
+                format!("{who}이(가) 플레어의 미끼 목록 또는 시드를 읽었습니다")
             }
             ("ai_config_change", Lang::En) => {
                 format!(

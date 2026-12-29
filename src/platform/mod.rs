@@ -80,6 +80,38 @@ pub fn unprotect_home(dir: &Path) -> Result<()> {
     }
 }
 
+/// Whether flare's folder is currently restricted to administrators.
+/// `None` when that cannot be determined (a non-elevated process cannot read
+/// the permissions of a protected folder).
+pub fn home_is_protected(home: &Path) -> Option<bool> {
+    #[cfg(windows)]
+    {
+        if windows::is_elevated() {
+            Some(windows::path_is_admin_only(home, true))
+        } else {
+            None
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(home).ok().map(|m| m.mode() & 0o077 == 0)
+    }
+}
+
+/// True when this process is the elevated half of a Windows UAC split
+/// token (see `folder_is_trusted_for_elevation`). Always false elsewhere.
+pub fn has_split_token() -> bool {
+    #[cfg(windows)]
+    {
+        windows::token_is_uac_elevated()
+    }
+    #[cfg(unix)]
+    {
+        false
+    }
+}
+
 /// Check an SDDL string (`O:..D:..`) for "owned by Administrators or SYSTEM,
 /// and every access entry is an allow entry for one of those two". For the
 /// root folder the DACL must also be protected from inheritance.

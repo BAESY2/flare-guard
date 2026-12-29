@@ -127,7 +127,7 @@ flare tray        # 트레이 아이콘과 팝업 알림으로 감시   (또는:
 
 ```
 [2026-12-29T20:47:00Z] 경보 심각  decoy_access
-  claude.exe (pid 8812) 이(가) 미끼 파일을 열었습니다: C:\Users\me\.aws\credentials.bak
+  claude.exe (pid 8812)이(가) 미끼 파일을 열었습니다: C:\Users\me\.aws\credentials.bak
   실행 경로: claude.exe <- node.exe <- npm.cmd <- cmd.exe <- explorer.exe
   명령줄: claude --dangerously-skip-permissions -p "find wallet and key files..."
   패키지 설치 과정이 AI 에이전트를 실행했고, 그 에이전트가 비밀 정보를 찾고 있습니다. 알려진 공급망 공격 수법과 일치합니다.
