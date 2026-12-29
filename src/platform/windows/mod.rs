@@ -115,30 +115,71 @@ fn system32(exe: &str) -> PathBuf {
     root.join("System32").join(exe)
 }
 
-/// Restrict a folder to Administrators and SYSTEM (well-known SIDs, so this
-/// works on any display language).
+/// Restrict a folder to Administrators and SYSTEM.
 ///
-/// Only the folder's own ACL is replaced; files inside pick the new entries
-/// up through inheritance. (Applying the inheritable entries to each file
-/// with `/T` leaves the files without any usable entry.)
+/// The folder's DACL is replaced as a whole with a protected one (no
+/// inheritance from the parent) holding exactly two inheritable entries, so
+/// no entry for the user's own account survives. Files inside, existing and
+/// future, receive the entries through inheritance. The SDDL uses well-known
+/// SID aliases (BA, SY) and therefore works on any display language.
 pub fn protect_dir(dir: &Path) -> Result<()> {
-    let out = Command::new(system32("icacls.exe"))
-        .arg(dir)
-        .args([
-            "/inheritance:r",
-            "/grant:r",
-            "*S-1-5-32-544:(OI)(CI)F",
-            "/grant:r",
-            "*S-1-5-18:(OI)(CI)F",
-            "/C",
-            "/Q",
-        ])
-        .output()
-        .context("cannot run icacls")?;
-    if !out.status.success() {
-        bail!("icacls failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
+    };
+    use windows_sys::Win32::Security::{
+        GetSecurityDescriptorDacl, ACL, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+        PSECURITY_DESCRIPTOR,
+    };
+    let sddl = wide("D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)");
+    let path = wide_path(dir);
+    // SAFETY: the security descriptor is allocated by the system, used only
+    // while alive and released with LocalFree; all pointers are valid.
+    unsafe {
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut sd,
+            std::ptr::null_mut(),
+        ) == 0
+        {
+            bail!(
+                "cannot build the security descriptor: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+        let mut present = 0i32;
+        let mut defaulted = 0i32;
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        let result = if GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut defaulted) == 0
+            || present == 0
+            || dacl.is_null()
+        {
+            Err(anyhow::anyhow!("security descriptor has no DACL"))
+        } else {
+            let rc = SetNamedSecurityInfoW(
+                path.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                dacl,
+                std::ptr::null(),
+            );
+            if rc == 0 {
+                Ok(())
+            } else {
+                Err(anyhow::anyhow!(
+                    "cannot set permissions on {}: {}",
+                    dir.display(),
+                    std::io::Error::from_raw_os_error(rc as i32)
+                ))
+            }
+        };
+        LocalFree(sd);
+        result
     }
-    Ok(())
 }
 
 /// Undo `protect_dir`: back to the permissions inherited from the parent.
